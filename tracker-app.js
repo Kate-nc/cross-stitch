@@ -3622,7 +3622,7 @@ function flipSpecialtyDone(uid){
 function specialtyAvailable(o){
   if(layerVis[o.type]===false||(isColourLocked()&&o.thread.id!==focusColour))return false;
   if(!areaOn)return true;
-  return ProgressUnits.specialty.segments(o).every(a=>[[a[0],a[1]],[a[2],a[3]]].every(pt=>window.WorkArea.contains(markableArea,Math.min(sW-1,Math.floor(pt[0])),Math.min(sH-1,Math.floor(pt[1])))));
+  return !!markableArea&&ProgressUnits.specialty.segments(o).every(a=>[[a[0],a[1]],[a[2],a[3]]].every(pt=>pt[0]>=markableArea.x0&&pt[0]<=markableArea.x1&&pt[1]>=markableArea.y0&&pt[1]<=markableArea.y1));
 }
 function toggleSpecialtyDone(uid){
   const o=specialtyStitches.find(x=>x.uid===uid);
@@ -9131,9 +9131,6 @@ const dragMarkState=_dragMark.dragState;
 const dragMarkReset=_dragMark.reset||(()=>{});
 // Disabling gestures also dismisses a rectangle awaiting its second corner.
 useEffect(()=>{if(!_dragMarkFlag)dragMarkReset();},[_dragMarkFlag]);
-// Changing the work area or locking/shrinking its margin dismisses any pending
-// range anchor or keyboard backstitch selection that could sit outside it.
-useEffect(()=>{if(areaOn){dragMarkReset();kbAnchorRef.current=null;setBsSelect(-1);}},[areaOn,workAreaMarkMargin,workAreaMargin,workArea]);
 // "Unpick area" only lasts while the rectangle is waiting for its second corner.
 useEffect(()=>{if(unpickPending&&!(dragMarkState&&dragMarkState.mode==='range'))setUnpickIntent(false);},[dragMarkState&&dragMarkState.mode,unpickPending]);
 // Keep the keyup/blur listener (registered once, on mount, above) calling
@@ -9269,12 +9266,13 @@ function bsHitAt(cx,cy,pointerType){
   const hit=window.Backstitch.nearest(grid,fx,fy,tol,bsAcceptLine);
   if(!hit)return null;
   const gx=Math.floor(fx),gy=Math.floor(fy);
-  if(areaOn&&!window.WorkArea.contains(markableArea,Math.max(0,Math.min(sW-1,gx)),Math.max(0,Math.min(sH-1,gy))))return null;
+  const cxCell=Math.max(0,Math.min(sW-1,gx)),cyCell=Math.max(0,Math.min(sH-1,gy));
+  if(areaOn&&!window.WorkArea.contains(markableArea,cxCell,cyCell))return null;
   if(gx>=0&&gx<sW&&gy>=0&&gy<sH){
     const m=pat[gy*sW+gx];
     if(m&&m.id!=="__skip__"&&m.id!=="__empty__"&&!(hit.d<Math.hypot(fx-gx-0.5,fy-gy-0.5)))return null;
   }
-  return hit;
+  return Object.assign({gx:cxCell,gy:cyCell},hit);
 }
 // Mark or unmark lines by key. `defer` leaves the React state for the end of a stroke (the Set the painter reads is
 // updated at once), so a drag does not re-render per line.
@@ -9473,7 +9471,7 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
     const b=plain&&!k?bsHitAt(e.clientX,e.clientY,e.pointerType):null;
     if(b){
       const key=bsKeysRef.current[b.i];
-      bsPressRef.current={id:e.pointerId,x:e.clientX,y:e.clientY,type:e.pointerType,first:b.i,on:!bsDoneSetRef.current.has(key),dragging:false,seen:new Set([b.i]),keys:[],colour:bsLines[b.i]&&bsLines[b.i].colorId};
+      bsPressRef.current={id:e.pointerId,x:e.clientX,y:e.clientY,gx:b.gx,gy:b.gy,type:e.pointerType,first:b.i,on:!bsDoneSetRef.current.has(key),dragging:false,seen:new Set([b.i]),keys:[],colour:bsLines[b.i]&&bsLines[b.i].colorId};
       try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){}
       if(e.pointerType==="touch"||e.pointerType==="pen")showBsLoupe(e.clientX,e.clientY,bsLines[b.i]&&bsLines[b.i].color);
       if(_dragMarkHandlers.onExtraTouchDown)_dragMarkHandlers.onExtraTouchDown(e);
@@ -9499,9 +9497,11 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
       if(!bp.dragging){
         if(Math.hypot(e.clientX-bp.x,e.clientY-bp.y)<7)return;
         bp.dragging=true;bsDragActiveRef.current=true;
-        // The stroke starts with the line that was pressed.
-        const k0=bsKeysRef.current[bp.first];
-        if(bsDoneSetRef.current.has(k0)!==bp.on){bp.keys.push(k0);setBsKeysDone([k0],bp.on,true);}
+        // The stroke starts with the line that was pressed (if still inside markable bounds).
+        if(!areaOn||window.WorkArea.contains(markableArea,bp.gx,bp.gy)){
+          const k0=bsKeysRef.current[bp.first];
+          if(bsDoneSetRef.current.has(k0)!==bp.on){bp.keys.push(k0);setBsKeysDone([k0],bp.on,true);}
+        }
       }
       const h=bsHitAt(e.clientX,e.clientY,bp.type);
       if(h&&!bp.seen.has(h.i)){
@@ -9522,7 +9522,7 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
       if(_dragMarkHandlers.onExtraTouchEnd)_dragMarkHandlers.onExtraTouchEnd(e);
       if(bp.dragging){
         if(bp.keys.length){commitBsDone();pushBsHistory(bp.keys,bp.on,bp.colour);}
-      }else toggleBsLine(bp.first);
+      }else if(!areaOn||window.WorkArea.contains(markableArea,bp.gx,bp.gy))toggleBsLine(bp.first);
       return;
     }
     const p=knotPressRef.current;
@@ -9533,7 +9533,13 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
       knotPressRef.current=null;
       if(_dragMarkHandlers.onExtraTouchEnd)_dragMarkHandlers.onExtraTouchEnd(e);
       if(p.stopPan||cancelled)return;
-      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<12){if(p.bead){setSelectedBead(p.bead.uid);setBeadPanelOpen(true);}else if(p.specialty)toggleSpecialtyDone(p.specialty);else if(p.half)toggleHalfAtPoint(p.half,e);else if(p.q)toggleQuarterDone(p.q);else toggleKnotDone(p.k);}
+      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<12){
+        if(p.bead){setSelectedBead(p.bead.uid);setBeadPanelOpen(true);}
+        else if(p.specialty)toggleSpecialtyDone(p.specialty);
+        else if(p.half){if(!areaOn||window.WorkArea.contains(markableArea,p.half.gx,p.half.gy))toggleHalfAtPoint(p.half,e);}
+        else if(p.q){if(!areaOn||window.WorkArea.containsIndex(markableArea,p.q.idx,sW))toggleQuarterDone(p.q);}
+        else if(!areaOn||window.WorkArea.contains(markableArea,Math.min(sW-1,p.k.x>>1),Math.min(sH-1,p.k.y>>1)))toggleKnotDone(p.k);
+      }
       return;
     }
     if(_dragMarkHandlers.onPointerUp)_dragMarkHandlers.onPointerUp(e);
@@ -9548,6 +9554,29 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
     if(_dragMarkHandlers.onPointerCancel)_dragMarkHandlers.onPointerCancel(e);
   }
 });
+// Changing the work area or locking/shrinking its margin cancels any pending
+// pointer press (preserving undo history for an active backstitch stroke),
+// range anchor, half-stitch disambiguation popup, or keyboard selection.
+function cancelPendingAreaPresses(){
+  const bp=bsPressRef.current;
+  if(bp){
+    bsPressRef.current=null;bsDragActiveRef.current=false;hideBsLoupe();
+    try{if(stitchRef.current&&bp.id!=null)stitchRef.current.releasePointerCapture(bp.id);}catch(_){}
+    if(bp.dragging&&bp.keys.length){commitBsDone();pushBsHistory(bp.keys,bp.on,bp.colour);}
+  }
+  const kp=knotPressRef.current;
+  if(kp){
+    knotPressRef.current=null;
+    try{if(stitchRef.current&&kp.id!=null)stitchRef.current.releasePointerCapture(kp.id);}catch(_){}
+  }
+  setHalfDisambig(null);
+  dragMarkReset();kbAnchorRef.current=null;setBsSelect(-1);
+}
+const areaPressResetRef=useRef(false);
+useEffect(()=>{
+  if(!areaPressResetRef.current){areaPressResetRef.current=true;return;}
+  cancelPendingAreaPresses();
+},[areaOn,workAreaMarkMargin,workAreaMargin,workArea]);
 
 
 // C3: useDragMark now owns both touch AND mouse pointer events. The

@@ -115,15 +115,15 @@ describe('Tracker wiring for markableArea vs workArea', () => {
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,Math\.min\(sW-1,k\.x>>1\),Math\.min\(sH-1,k\.y>>1\)\)\)return null;/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(typeof markableArea!=="undefined"\?markableArea:workArea,gc\.gx,gc\.gy\)\)return null;/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,gx,gy\)\)return null;/);
-    expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,Math\.max\(0,Math\.min\(sW-1,gx\)\),Math\.max\(0,Math\.min\(sH-1,gy\)\)\)\)return null;/);
-    expect(trackerSrc).toMatch(/ProgressUnits\.specialty\.segments\(o\)\.every\([\s\S]{0,120}window\.WorkArea\.contains\(markableArea,/);
+    expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,cxCell,cyCell\)\)return null;/);
+    expect(trackerSrc).toMatch(/ProgressUnits\.specialty\.segments\(o\)\.every\([\s\S]{0,140}pt\[0\]>=markableArea\.x0&&pt\[0\]<=markableArea\.x1&&pt\[1\]>=markableArea\.y0&&pt\[1\]<=markableArea\.y1/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,x,y\)\)continue;/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,g\.col,g\.row\)\)return;\s*\/\/ A backstitch line chosen with B:/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,g\.col,g\.row\)\)\{setBsSelect\(-1\);return;\}/);
-    // Defense-in-depth commit guards + stale anchor cleanup when locking/shrinking margin
+    // Defense-in-depth commit guards + pending press/anchor cancellation when locking/shrinking margin
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.containsIndex\(markableArea,idx,sW\)\)return;/);
     expect(trackerSrc).toMatch(/dragCommitFilterRef\.current=function\(idx\)\{if\(areaOn&&!window\.WorkArea\.containsIndex\(markableArea,idx,sW\)\)return false;/);
-    expect(trackerSrc).toMatch(/useEffect\(\(\)=>\{if\(areaOn\)\{dragMarkReset\(\);kbAnchorRef\.current=null;setBsSelect\(-1\);\}\},\[areaOn,workAreaMarkMargin,workAreaMargin,workArea\]\);/);
+    expect(trackerSrc).toMatch(/function cancelPendingAreaPresses\(\)\{[\s\S]*?commitBsDone\(\);pushBsHistory\(bp\.keys,bp\.on,bp\.colour\);[\s\S]*?setHalfDisambig\(null\);[\s\S]*?dragMarkReset\(\);kbAnchorRef\.current=null;setBsSelect\(-1\);/);
   });
 
   test('Mark margin toggle preserves accent active styling in dark mode', () => {
@@ -224,3 +224,231 @@ describe('margin marks update overall progress without changing work-area counts
     }
   });
 });
+
+describe('specialty stitch inclusive boundary checks', () => {
+  const ProgressUnits = require('../progress-units.js');
+  const fnSrc = trackerSrc.slice(
+    trackerSrc.indexOf('function specialtyAvailable('),
+    trackerSrc.indexOf('function toggleSpecialtyDone(')
+  );
+  function makeSpecialtyAvailable(extra) {
+    const ctx = {
+      ProgressUnits,
+      layerVis: { petite: true, long_stitch: true },
+      isColourLocked: () => false,
+      focusColour: null,
+      areaOn: true,
+      markableArea: { x0: 2, y0: 2, x1: 18, y1: 18 },
+      ...extra,
+    };
+    return new Function('ctx', 'with(ctx){' + fnSrc + 'return specialtyAvailable;}')(ctx);
+  }
+
+  const thread = { id: '310', type: 'solid', rgb: [0, 0, 0] };
+
+  test('petites and long stitches ending exactly on the visible right or bottom edge are available', () => {
+    // Work area [5,15) with margin 3 => markableArea [2,18) x [2,18)
+    const avail = makeSpecialtyAvailable({ markableArea: WA.bounds({ x0: 5, y0: 5, x1: 15, y1: 15 }, 3, 25, 25) });
+    // Petite at x=17.5 ends at x=18 (exact right boundary); y=17.5 ends at y=18 (exact bottom boundary)
+    expect(avail({ uid: 'p-right', type: 'petite', x: 17.5, y: 10, thread })).toBe(true);
+    expect(avail({ uid: 'p-bottom', type: 'petite', x: 10, y: 17.5, thread })).toBe(true);
+    expect(avail({ uid: 'p-corner', type: 'petite', x: 17.5, y: 17.5, thread })).toBe(true);
+    expect(avail({ uid: 'p-left', type: 'petite', x: 2, y: 2, thread })).toBe(true);
+    // Long stitches ending right on x=18 or y=18
+    expect(avail({ uid: 'l-right', type: 'long_stitch', x1: 17, y1: 10, x2: 18, y2: 10, thread })).toBe(true);
+    expect(avail({ uid: 'l-bottom', type: 'long_stitch', x1: 10, y1: 17, x2: 10, y2: 18, thread })).toBe(true);
+    // Extending outside the visible margin is still rejected
+    expect(avail({ uid: 'p-out-r', type: 'petite', x: 18, y: 10, thread })).toBe(false);
+    expect(avail({ uid: 'p-out-b', type: 'petite', x: 10, y: 18, thread })).toBe(false);
+    expect(avail({ uid: 'p-out-l', type: 'petite', x: 1.5, y: 10, thread })).toBe(false);
+    expect(avail({ uid: 'l-out', type: 'long_stitch', x1: 17.5, y1: 10, x2: 18.5, y2: 10, thread })).toBe(false);
+  });
+
+  test('locked work area accepts petites ending on the area edge and rejects margin petites', () => {
+    const avail = makeSpecialtyAvailable({ markableArea: { x0: 5, y0: 5, x1: 15, y1: 15 } });
+    expect(avail({ uid: 'p-in-edge', type: 'petite', x: 14.5, y: 10, thread })).toBe(true);
+    expect(avail({ uid: 'p-in-margin', type: 'petite', x: 15, y: 10, thread })).toBe(false);
+  });
+});
+
+describe('pending presses and ranges when work-area margin bounds change', () => {
+  // Load useDragMark internals for real range-state behaviour
+  // eslint-disable-next-line no-eval
+  eval(read('useDragMark.js'));
+
+  const blockStart = trackerSrc.indexOf('const dragMarkHandlers=Object.assign(');
+  const blockEnd = trackerSrc.indexOf('const areaPressResetRef=useRef(false);', blockStart);
+  const handlerBlock = trackerSrc.slice(blockStart, blockEnd);
+
+  function buildPressHarness(initialMarkable) {
+    const state = {
+      areaOn: true,
+      sW: 20,
+      sH: 20,
+      markableArea: initialMarkable,
+      bsDoneSet: new Set(),
+      bsLines: [{ x1: 3, y1: 6, x2: 4, y2: 6, colorId: '310', color: '#000' }],
+      bsKeys: ['3,6-4,6'],
+    };
+    const spies = {
+      toggleBsLine: jest.fn(),
+      commitBsDone: jest.fn(),
+      pushBsHistory: jest.fn(),
+      setBsKeysDone: jest.fn((keys, on) => {
+        keys.forEach((k) => { if (on) state.bsDoneSet.add(k); else state.bsDoneSet.delete(k); });
+      }),
+      hideBsLoupe: jest.fn(),
+      showBsLoupe: jest.fn(),
+      toggleHalfAtPoint: jest.fn(),
+      toggleQuarterDone: jest.fn(),
+      toggleKnotDone: jest.fn(),
+      toggleSpecialtyDone: jest.fn(),
+      setHalfDisambig: jest.fn(),
+      setBsSelect: jest.fn(),
+      dragMarkReset: jest.fn(),
+      releasePointerCapture: jest.fn(),
+      setPointerCapture: jest.fn(),
+    };
+    const refs = {
+      bsPressRef: { current: null },
+      bsDragActiveRef: { current: false },
+      knotPressRef: { current: null },
+      kbAnchorRef: { current: { idx: 6 * 20 + 3, intent: 'mark' } },
+      isSpaceDownRef: { current: false },
+      panMomentumRafRef: { current: null },
+      bsKeysRef: { current: state.bsKeys },
+      bsDoneSetRef: { current: state.bsDoneSet },
+      dragMarkGetStateRef: { current: () => ({ mode: 'idle' }) },
+      stitchRef: { current: { releasePointerCapture: spies.releasePointerCapture, getBoundingClientRect: () => ({ left: 0, top: 0 }) } },
+      chartTileRef: { current: { x: 0, y: 0 } },
+    };
+    const makeCtx = () => ({
+      window: { WorkArea: WA, Beads: { hitTest: () => [] }, Backstitch: { segDist: () => 99 } },
+      _dragMarkHandlers: { onPointerDown: jest.fn(), onPointerMove: jest.fn(), onPointerUp: jest.fn(), onPointerCancel: jest.fn() },
+      isMacSecondaryClick: () => false,
+      stopPanMomentum: jest.fn(),
+      touchLocked: false,
+      _dragMarkActive: true,
+      beads: [],
+      specialtyStitches: [],
+      specialtyAvailable: () => false,
+      selectedBead: null,
+      setSelectedBead: jest.fn(),
+      setBeadPanelOpen: jest.fn(),
+      setSpecialtySelected: jest.fn(),
+      scs: 20,
+      G: 0,
+      knotAtPoint: () => null,
+      bsHitAt: () => null,
+      halfAtPoint: () => null,
+      quarterAtPoint: () => null,
+      bsLines: state.bsLines,
+      get areaOn() { return state.areaOn; },
+      get sW() { return state.sW; },
+      get sH() { return state.sH; },
+      get markableArea() { return state.markableArea; },
+      ...refs,
+      ...spies,
+    });
+    const ctx = makeCtx();
+    const api = new Function('ctx', 'with(ctx){' + handlerBlock + 'return { dragMarkHandlers, cancelPendingAreaPresses };}')(ctx);
+    return { state, spies, refs, ctx, ...api };
+  }
+
+  const pointerEvt = (overrides = {}) => ({
+    button: 0, pointerId: 1, pointerType: 'touch', clientX: 65, clientY: 125,
+    currentTarget: { setPointerCapture: jest.fn(), releasePointerCapture: jest.fn() },
+    ...overrides,
+  });
+
+  test('locking the margin while holding a half, quarter, knot or stationary backstitch press cancels it so release marks nothing', () => {
+    const workArea = { x0: 5, y0: 5, x1: 15, y1: 15 };
+    const withMargin = WA.bounds(workArea, 3, 20, 20);
+    const marginIdx = 6 * 20 + 3; // x=3, y=6 (in margin)
+
+    const cases = [
+      { name: 'half', setup: (h) => { h.refs.knotPressRef.current = { half: { idx: marginIdx, gx: 3, gy: 6 }, id: 1, x: 65, y: 125 }; }, spy: 'toggleHalfAtPoint' },
+      { name: 'quarter', setup: (h) => { h.refs.knotPressRef.current = { q: { idx: marginIdx, pos: 'TL', id: '310' }, id: 1, x: 65, y: 125 }; }, spy: 'toggleQuarterDone' },
+      { name: 'knot', setup: (h) => { h.refs.knotPressRef.current = { k: { x: 6, y: 12, id: '310' }, id: 1, x: 65, y: 125 }; }, spy: 'toggleKnotDone' },
+      { name: 'stationary backstitch', setup: (h) => { h.refs.bsPressRef.current = { id: 1, x: 65, y: 125, gx: 3, gy: 6, type: 'touch', first: 0, on: true, dragging: false, seen: new Set([0]), keys: [], colour: '310' }; }, spy: 'toggleBsLine' },
+    ];
+
+    for (const tc of cases) {
+      // Path A: effect cancels pending press when margin is locked
+      const h1 = buildPressHarness(withMargin);
+      tc.setup(h1);
+      h1.state.markableArea = workArea;
+      h1.cancelPendingAreaPresses();
+      h1.dragMarkHandlers.onPointerUp(pointerEvt());
+      expect(h1.spies[tc.spy]).not.toHaveBeenCalled();
+      expect(h1.spies.setHalfDisambig).toHaveBeenCalledWith(null);
+      expect(h1.spies.dragMarkReset).toHaveBeenCalled();
+      expect(h1.refs.kbAnchorRef.current).toBeNull();
+      expect(h1.spies.setBsSelect).toHaveBeenCalledWith(-1);
+
+      // Path B: even if pointerup races before effect runs, onPointerUp revalidates markableArea
+      const h2 = buildPressHarness(withMargin);
+      tc.setup(h2);
+      h2.state.markableArea = workArea;
+      h2.dragMarkHandlers.onPointerUp(pointerEvt());
+      expect(h2.spies[tc.spy]).not.toHaveBeenCalled();
+    }
+  });
+
+  test('cancelling an active backstitch stroke on margin change preserves undo history for already-applied marks', () => {
+    const workArea = { x0: 5, y0: 5, x1: 15, y1: 15 };
+    const withMargin = WA.bounds(workArea, 3, 20, 20);
+    const h = buildPressHarness(withMargin);
+    // Mid-stroke: first line in the margin was already marked during drag
+    h.refs.bsPressRef.current = {
+      id: 1, x: 65, y: 125, gx: 3, gy: 6, type: 'touch',
+      first: 0, on: true, dragging: true, seen: new Set([0]), keys: ['3,6-4,6'], colour: '310',
+    };
+    h.refs.bsDragActiveRef.current = true;
+
+    // Another finger locks the margin while the stroke is active
+    h.state.markableArea = workArea;
+    h.cancelPendingAreaPresses();
+
+    expect(h.refs.bsPressRef.current).toBeNull();
+    expect(h.refs.bsDragActiveRef.current).toBe(false);
+    expect(h.spies.hideBsLoupe).toHaveBeenCalled();
+    expect(h.spies.commitBsDone).toHaveBeenCalledTimes(1);
+    expect(h.spies.pushBsHistory).toHaveBeenCalledWith(['3,6-4,6'], true, '310');
+
+    // Lifting the original finger afterwards must not double-commit or toggle line 0
+    h.dragMarkHandlers.onPointerUp(pointerEvt());
+    expect(h.spies.commitBsDone).toHaveBeenCalledTimes(1);
+    expect(h.spies.pushBsHistory).toHaveBeenCalledTimes(1);
+    expect(h.spies.toggleBsLine).not.toHaveBeenCalled();
+  });
+
+  test('shrinking or locking the margin resets a pending full-stitch long-press range anchor in useDragMark', () => {
+    const { dragMarkReducer, initialState } = window.__dragMarkInternals;
+    const sW = 20, sH = 20;
+    const pat = Array.from({ length: sW * sH }, () => ({ id: '310', type: 'solid' }));
+    const done = new Uint8Array(sW * sH);
+    const ctx = { w: sW, h: sH, pattern: pat, done, dragEnabled: true };
+    const marginIdx = 6 * sW + 3; // x=3, y=6 (in margin)
+    const insideIdx = 6 * sW + 6; // x=6, y=6 (inside area)
+
+    // 1. Long-press in margin while Mark margin is on -> enters 'range' mode with anchor in margin
+    let r = dragMarkReducer(initialState(), { type: 'POINTER_DOWN', idx: marginIdx, time: 0, pointerId: 1, pointerType: 'touch', x: 65, y: 125 }, ctx);
+    r = dragMarkReducer(r.state, { type: 'LONG_PRESS_FIRED' }, ctx);
+    r = dragMarkReducer(r.state, { type: 'POINTER_UP', idx: marginIdx, time: 520, pointerId: 1, pointerType: 'touch', x: 65, y: 125 }, ctx);
+    expect(r.state.mode).toBe('range');
+    expect(r.state.anchor).toBe(marginIdx);
+
+    // 2. Margin is locked -> cancelPendingAreaPresses calls dragMarkReset() -> reducer RESET
+    r = dragMarkReducer(r.state, { type: 'RESET' }, ctx);
+    expect(r.state.mode).toBe('idle');
+    expect(r.state.anchor).toBeNull();
+
+    // 3. Next tap inside work area toggles ONLY that single cell, never commits a rectangle from the margin anchor
+    r = dragMarkReducer(r.state, { type: 'POINTER_DOWN', idx: insideIdx, time: 700, pointerId: 2, pointerType: 'touch', x: 125, y: 125 }, ctx);
+    r = dragMarkReducer(r.state, { type: 'POINTER_UP', idx: insideIdx, time: 750, pointerId: 2, pointerType: 'touch', x: 125, y: 125 }, ctx);
+    expect(r.effects.some((ef) => ef.type === 'COMMIT_RANGE')).toBe(false);
+    expect(r.effects).toContainEqual({ type: 'TOGGLE_CELL', idx: insideIdx });
+  });
+});
+
