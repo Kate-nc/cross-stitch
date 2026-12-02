@@ -102,7 +102,7 @@ On a large pattern, a work area shows just the part you're stitching.
 
 1. Press **W** (or tap **Area**).
 2. Choose an area size and tap the overview, or drag across sections for a custom area.
-3. A faded margin around the area helps you line up its edges; it can't be marked while you're in the area.
+3. A faded margin around the area helps you line up its edges; it is locked by default, or you can turn on **Mark margin** on the work area bar (or **Preferences > Stitch Tracker > Work area**) to mark stitches that continue into the margin. Margin stitches count towards overall progress and sessions without changing the current work area's counts or **Mark all done**.
 
 The colour list, counts and **Mark all done** cover only the area. The arrows in the work area bar move to the previous or next unfinished area, and you're offered the next one when you finish. The area is saved with the project and syncs to your other devices.
 

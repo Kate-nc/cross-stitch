@@ -436,6 +436,7 @@
     var wakeLock = usePref("trackerWakeLock", "auto");
     var autoSnapshots = usePref("trackerAutomaticSnapshots", false);
     var dayEnd = usePref("statsDayEndHour", 0);
+    var workAreaMarkMargin = usePref("trackerWorkAreaMarkMargin", false);
 
     return h("div", null,
       h(PageHeader, { title: "Stitch Tracker",
@@ -587,6 +588,13 @@
             { value: "C", label: "Centre" },
             { value: "BL", label: "Bottom-left" }, { value: "BR", label: "Bottom-right" }
           ]})
+        )
+      ),
+
+      h(Section, { title: "Work area" },
+        h(Row, { last: true, label: "Allow marking stitches in the margin",
+          desc: "When working in a work area, let taps, drags, rectangles and Unpick area mark or unmark stitches in the faded margin around it. Margin stitches count towards overall pattern progress and sessions, not the current work area's counts or \"Mark all done\". You can also toggle this from the work area bar." },
+          h(Switch, { checked: workAreaMarkMargin[0] === true, onChange: workAreaMarkMargin[1], "aria-label": "Allow marking stitches in the margin" })
         )
       ),
 

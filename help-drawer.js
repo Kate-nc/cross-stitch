@@ -294,7 +294,7 @@
           body: "On a large pattern, a work area shows just the part you are stitching. The colour list, counts and “Mark all done” then cover only that part.",
           bullets: [
             ["Pick an area (W)", "Tap Area in the toolbar or press W. Choose an area size and tap the overview, or drag across sections for a custom area. Areas are made of whole sections, the same ones Spotlight uses."],
-            ["Margin", "A few stitches around the area stay visible, faded, so you can line up its edges. They cannot be marked while you are in the area."],
+            ["Margin", "A few stitches around the area stay visible, faded, so you can line up its edges. They are locked by default so stray taps stay inside the area. Turn on Mark margin on the work area bar (or Preferences > Stitch Tracker > Work area) to mark or unmark stitches in the margin as well — useful when a colour continues a stitch or two past the edge. Margin stitches count towards overall pattern progress and sessions, not the current work area's progress bar, colour counts or \"Mark all done\"."],
             ["Next area", "The arrows in the work area bar move to the previous or next unfinished area. When you finish an area, you are offered the next one."],
             ["Section spotlight (S)", "Highlights one section at a time. With it on, it works through the sections inside the area before moving on. Alt and the arrow keys move it one section at a time."],
             ["Saved and synced", "The area is saved with the project, so it is still selected when you come back or open the project on another device."]

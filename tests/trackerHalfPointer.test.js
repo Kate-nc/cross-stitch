@@ -19,6 +19,13 @@ test('a completed full cell gives the half exclusive ownership; an incomplete fu
 test.each([{layerVis:{half:false}},{areaOn:true,window:{WorkArea:{contains:()=>false}}},{_dragMarkActive:false}])('hidden, outside-area or inactive halves cannot claim input: %o',extra=>{
   expect(harness(extra).halfAtPoint(10,10)).toBeNull();
 });
+test('half stitches in the work-area margin claim input when markableArea includes them',()=>{
+  const WA=require('../work-area.js');
+  const workArea={x0:5,y0:5,x1:15,y1:15},viewBounds=WA.bounds(workArea,3,20,20);
+  const base={areaOn:true,sW:20,sH:20,workArea,window:{WorkArea:WA},gridCoord:()=>({gx:3,gy:6}),pat:Array.from({length:400},()=>({id:'__empty__'})),doneRef:{current:new Uint8Array(400)},halfStitches:new Map([[6*20+3,{fwd:{id:'310'}}]])};
+  expect(harness({...base,markableArea:workArea}).halfAtPoint(10,10)).toBeNull();
+  expect(harness({...base,markableArea:viewBounds}).halfAtPoint(10,10)).toEqual({idx:6*20+3,gx:3,gy:6});
+});
 test('a half-only cell can be claimed without a full stitch',()=>{
   expect(harness({pat:[{id:'__empty__'}],doneRef:{current:new Uint8Array([0])}}).halfAtPoint(10,10)).not.toBeNull();
 });

@@ -144,7 +144,7 @@ var PRECACHE_URLS = [
 ];
 
 // BEGIN GENERATED BUILD MANIFEST
-var BUILD_ID = "11496cc3e60aa482e64bc3fc725754d7fc76926f374313b8664910c3be347e30";
+var BUILD_ID = "b1c18f06084175f4661ee36991f610c7ea89b4bee62ab17f9ed5a32bd6b58ef9";
 var REQUIRED_URLS = [
   "./home.html",
   "./index.html",
@@ -325,13 +325,13 @@ var BUILD_ASSETS = {
     "sha256": "30ed400c9978352785c40bcaf8ea28fb81a20f6d5f1dba58703d7191d62d93a0"
   },
   "./styles.css": {
-    "sha256": "b6f40ce0328f9f782924d719630ab8ab6914ff87b7af04a257de19eb76389fcf"
+    "sha256": "469bd932f0229b5ec7fff0808659e5fa85a372648e2f43dbd3270355e24373ca"
   },
   "./version.js": {
     "sha256": "6d6976b41c3f554199b47346700440e3cc7216f608c2caf1807bb02638794221"
   },
   "./changelog.js": {
-    "sha256": "d5368eb7cc9d86af045fefbcf187a25951de8eb25c6de3a9ea05e46f5fa1e6d9"
+    "sha256": "19bcefd804d6ae7939ce9c788662118d5c051c5badcfe1095d745caaae45f87d"
   },
   "./runtime-loaders.js": {
     "sha256": "cb91a7f4c3837329cd9bffbd3f15dbe8adef7812448ce2a6912e31eeddda240a"
@@ -460,7 +460,7 @@ var BUILD_ASSETS = {
     "sha256": "014e4ce98e8bbab96f0db5c42fadfca6b9eae0ccf3ef1ae73bc87288ea815c1f"
   },
   "./user-prefs.js": {
-    "sha256": "2ac12a3eaa8ed970e83e430089d9e930f2b8532dbb6cd9f1d215ecdedf51f302"
+    "sha256": "8d74d4d1d3cf4a23576ea2638696b7a93b0576bd97e1d4178b00209d7326c706"
   },
   "./sw-register.js": {
     "sha256": "e1cbf30ba8ff1b6a89366bb214aed67945d4bd908b4845ca8fc0331d4f1d0e46"
@@ -490,7 +490,7 @@ var BUILD_ASSETS = {
     "sha256": "ee7871548a0da17fa19b2d2227942ac6619197a08acf18b6f5659d43555d3902"
   },
   "./compiled/tracker-app.compiled.js": {
-    "sha256": "70c9fb039f8269f393c630cd10fe0ecd11daecf061d50fcef9c038b7a241f9e7"
+    "sha256": "abbee40880d59803c838231aef9054f56b61a02e86994aaf83b23e50b603fe5b"
   },
   "./stats-activity.js": {
     "sha256": "14f14b1e70c4e99fe30f89d1eee77e293ca5bcf9580faf5967adb2ba55b5f134"
@@ -583,7 +583,7 @@ var BUILD_ASSETS = {
     "sha256": "ba4e78c19f3f734e553de2bf5fd7d2deb5e63e6067c03a4332ddfb72b6a85331"
   },
   "./help-drawer.js": {
-    "sha256": "c2a38ca90db030846c85c8965ceca2bd4753c3f49cd8d82449a7ed2264e1782b"
+    "sha256": "8e003e8754fb7cee6fb4c57d69e76011bb69e9b2ecf3aa285e0b241816dd5dde"
   },
   "./creator/pdfExport.js": {
     "sha256": "4d9e100945f86babbf7a4471d97dc57505528c583164e02241d91bcdb37fa8cb"
@@ -664,7 +664,7 @@ var BUILD_ASSETS = {
     "sha256": "939ac378ce06c86a18c8e42cefc4907ec8c065edf51cb898eaead75db24a8ae7"
   },
   "./preferences-modal.js": {
-    "sha256": "624e45404fe74f29626f75b7574aca349244f9cb969e6a279bf80161f7f4ccc2"
+    "sha256": "00ee52d61f9e75066ccb5b71fe7a137193e7b9a84e8a476c87394dda21ff8084"
   },
   "./coaching.js": {
     "sha256": "fdd2a7cea5a5780f52b6c3f5e240344d3dabe1faa6a4d8f2ad76db47f319ab4c"
