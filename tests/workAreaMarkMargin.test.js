@@ -118,8 +118,17 @@ describe('Tracker wiring for markableArea vs workArea', () => {
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,Math\.max\(0,Math\.min\(sW-1,gx\)\),Math\.max\(0,Math\.min\(sH-1,gy\)\)\)\)return null;/);
     expect(trackerSrc).toMatch(/ProgressUnits\.specialty\.segments\(o\)\.every\([\s\S]{0,120}window\.WorkArea\.contains\(markableArea,/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,x,y\)\)continue;/);
-    expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,g\.col,g\.row\)\)return;/);
+    expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,g\.col,g\.row\)\)return;\s*\/\/ A backstitch line chosen with B:/);
     expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.contains\(markableArea,g\.col,g\.row\)\)\{setBsSelect\(-1\);return;\}/);
+    // Defense-in-depth commit guards + stale anchor cleanup when locking/shrinking margin
+    expect(trackerSrc).toMatch(/if\(areaOn&&!window\.WorkArea\.containsIndex\(markableArea,idx,sW\)\)return;/);
+    expect(trackerSrc).toMatch(/dragCommitFilterRef\.current=function\(idx\)\{if\(areaOn&&!window\.WorkArea\.containsIndex\(markableArea,idx,sW\)\)return false;/);
+    expect(trackerSrc).toMatch(/useEffect\(\(\)=>\{if\(areaOn\)\{dragMarkReset\(\);kbAnchorRef\.current=null;setBsSelect\(-1\);\}\},\[areaOn,workAreaMarkMargin,workAreaMargin,workArea\]\);/);
+  });
+
+  test('Mark margin toggle preserves accent active styling in dark mode', () => {
+    const css = read('styles.css');
+    expect(css).toMatch(/html\.pref-dark button\.work-area-bar__margin-toggle\.work-area-bar__margin-toggle\[aria-pressed="true"\]\{background:var\(--accent\) !important;border-color:var\(--accent\) !important;color:var\(--text-on-accent\) !important;\}/);
   });
 
   test('area-scoped bulk actions, counts and the 72% margin fade remain strictly on workArea', () => {

@@ -144,7 +144,7 @@ var PRECACHE_URLS = [
 ];
 
 // BEGIN GENERATED BUILD MANIFEST
-var BUILD_ID = "b1c18f06084175f4661ee36991f610c7ea89b4bee62ab17f9ed5a32bd6b58ef9";
+var BUILD_ID = "64a11c64cfb74adae8480681d1eacae5eb103e63606fc71c8aa6021011e0b1c3";
 var REQUIRED_URLS = [
   "./home.html",
   "./index.html",
@@ -325,7 +325,7 @@ var BUILD_ASSETS = {
     "sha256": "30ed400c9978352785c40bcaf8ea28fb81a20f6d5f1dba58703d7191d62d93a0"
   },
   "./styles.css": {
-    "sha256": "469bd932f0229b5ec7fff0808659e5fa85a372648e2f43dbd3270355e24373ca"
+    "sha256": "fcfc1f75d1ef313087178a129c527e77daef3cc38bb96a1125db2b60da5e2c5b"
   },
   "./version.js": {
     "sha256": "6d6976b41c3f554199b47346700440e3cc7216f608c2caf1807bb02638794221"
@@ -490,7 +490,7 @@ var BUILD_ASSETS = {
     "sha256": "ee7871548a0da17fa19b2d2227942ac6619197a08acf18b6f5659d43555d3902"
   },
   "./compiled/tracker-app.compiled.js": {
-    "sha256": "abbee40880d59803c838231aef9054f56b61a02e86994aaf83b23e50b603fe5b"
+    "sha256": "789d6d6bf0c1c65a42d24a1f51b7c11d28a4e465cbacf49812f36f80b0338fb7"
   },
   "./stats-activity.js": {
     "sha256": "14f14b1e70c4e99fe30f89d1eee77e293ca5bcf9580faf5967adb2ba55b5f134"

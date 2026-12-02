@@ -6416,7 +6416,7 @@ function drawStitch(ctx,cSz,viewportRect,isDoneAt){
   }
   ppMark("specialty");
   ctx.strokeStyle="rgba(0,0,0,0.4)";ctx.lineWidth=2;ctx.strokeRect(gut,gut,dW*cSz,dH*cSz);ctx.lineWidth=1;
-  // Work area: fade the margin (context only — it cannot be marked) and
+  // Work area: fade the margin (locked unless Mark margin is on) and
   // outline the area. The outline sits entirely outside the area, on margin
   // cells, so the single-cell repaint of a tap inside it never erases it.
   if(areaOn&&workArea&&startX<endX&&startY<endY){
@@ -7691,9 +7691,9 @@ function handleStitchKeyDown(e){
       if(!onChart)moveGuideBy(0,0);
       return;
     }
+    if(areaOn&&!window.WorkArea.contains(markableArea,g.col,g.row))return;
     // A backstitch line chosen with B: Enter marks or unmarks it (Shift+Enter and the stitch under it are left alone).
     if(!e.shiftKey&&bsSelectRef.current>=0&&bsLines[bsSelectRef.current]){toggleBsLine(bsSelectRef.current);return;}
-    if(areaOn&&!window.WorkArea.contains(markableArea,g.col,g.row))return;
     const idx=g.row*sW+g.col;
     const cell=pat[idx];
     // A cell of quarter stitches whose whole stitch is done (or absent): Enter marks its quarters one at a time, nearest the
@@ -9012,6 +9012,7 @@ const _commitBulk=useCallback(function(set,intent,source,asCatchUp){
   const nd=new Uint8Array(cur);
   set.forEach(function(idx){
     if(idx<0||idx>=pat.length)return;
+    if(areaOn&&!window.WorkArea.containsIndex(markableArea,idx,sW))return;
     const cell=pat[idx];
     if(!cell||cell.id==='__skip__'||cell.id==='__empty__')return;
     // C3: colour-lock filter — match the legacy handlers' fullStitchMatchesFocus check.
@@ -9049,7 +9050,7 @@ const _commitBulk=useCallback(function(set,intent,source,asCatchUp){
     offerStepUndo(lastBulkEntryRef.current,n+' stitches '+(want===1?'marked':'unmarked'),'Undo '+n+' stitches',"That stroke can no longer be undone on its own. Use Undo to step back.");
   }
   return true;   // something was marked or unmarked (false: nothing changed, or the "mark all as" question is open)
-},[pat,focusColour,_pulseCells,recordAutoActivity,halfStitchCounts,layerVis.full]);
+},[pat,focusColour,_pulseCells,recordAutoActivity,halfStitchCounts,layerVis.full,areaOn,markableArea,sW]);
 
 const _dragMarkOnToggle=useCallback(function(idx){
   // C3: single-cell tap from useDragMark (touch + mouse). Uses the
@@ -9059,6 +9060,7 @@ const _dragMarkOnToggle=useCallback(function(idx){
   const cur=doneRef.current;
   if(!pat||!cur||layerVis.full===false)return;
   if(idx<0||idx>=pat.length)return;
+  if(areaOn&&!window.WorkArea.containsIndex(markableArea,idx,sW))return;
   const cell=pat[idx];
   if(!cell||cell.id==='__skip__'||cell.id==='__empty__')return;
   // C3: colour-lock filter — match the legacy handlers' fullStitchMatchesFocus check.
@@ -9079,7 +9081,7 @@ const _dragMarkOnToggle=useCallback(function(idx){
     applyDoneCountsDelta([{idx:idx,oldVal:oldVal}],pat,nd,cur);
     setDone(nd);
   });
-},[pat,focusColour,isColourLocked,fullStitchMatchesFocus,pushTrackHistory,applyDoneCountsDelta,renderStitch,recordAutoActivity,halfStitchCounts,layerVis.full]);
+},[pat,focusColour,isColourLocked,fullStitchMatchesFocus,pushTrackHistory,applyDoneCountsDelta,renderStitch,recordAutoActivity,halfStitchCounts,layerVis.full,areaOn,markableArea,sW]);
 
 const _dragMarkOnCommitDrag=useCallback(function(set,intent){
   _commitBulk(set,intent,'drag');
@@ -9129,6 +9131,9 @@ const dragMarkState=_dragMark.dragState;
 const dragMarkReset=_dragMark.reset||(()=>{});
 // Disabling gestures also dismisses a rectangle awaiting its second corner.
 useEffect(()=>{if(!_dragMarkFlag)dragMarkReset();},[_dragMarkFlag]);
+// Changing the work area or locking/shrinking its margin dismisses any pending
+// range anchor or keyboard backstitch selection that could sit outside it.
+useEffect(()=>{if(areaOn){dragMarkReset();kbAnchorRef.current=null;setBsSelect(-1);}},[areaOn,workAreaMarkMargin,workAreaMargin,workArea]);
 // "Unpick area" only lasts while the rectangle is waiting for its second corner.
 useEffect(()=>{if(unpickPending&&!(dragMarkState&&dragMarkState.mode==='range'))setUnpickIntent(false);},[dragMarkState&&dragMarkState.mode,unpickPending]);
 // Keep the keyup/blur listener (registered once, on mount, above) calling
@@ -9136,7 +9141,7 @@ useEffect(()=>{if(unpickPending&&!(dragMarkState&&dragMarkState.mode==='range'))
 dragMarkNotifyShiftUpRef.current=_dragMark.notifyShiftUp||null;
 dragMarkGetStateRef.current=_dragMark.getDragState||null;
 // Same filters as _commitBulk applies when a drag is released.
-dragCommitFilterRef.current=function(idx){return !(isColourLocked()&&!fullStitchMatchesFocus(idx));};
+dragCommitFilterRef.current=function(idx){if(areaOn&&!window.WorkArea.containsIndex(markableArea,idx,sW))return false;return !(isColourLocked()&&!fullStitchMatchesFocus(idx));};
 
 // French knots (knots.js): in Mark mode a press on a knot marks it done (or
 // not done) when it's released there, instead of starting a drag-mark on the
