@@ -1685,6 +1685,12 @@ const setWorkAreaMargin=useCallback(v=>{
   setWorkAreaMarginState(v);
   try{if(window.UserPrefs)window.UserPrefs.set("trackerWorkAreaMargin",v);}catch(_){}
 },[]);
+// Whether manual marking gestures may mark/unmark stitches in the faded margin
+// around an active work area (synced live with Preferences > Stitch Tracker).
+const workAreaMarkMargin=useTrackerPref("trackerWorkAreaMarkMargin",false)===true;
+const setWorkAreaMarkMargin=useCallback(v=>{
+  try{if(window.UserPrefs)window.UserPrefs.set("trackerWorkAreaMarkMargin",!!v);}catch(_){}
+},[]);
 const areaOn=!!(workArea&&workArea.active);
 useEffect(()=>{
   if(!workArea||!window.WorkArea||(workArea.gridW===blockW&&workArea.gridH===blockH))return;
@@ -1699,6 +1705,10 @@ const viewBounds=useMemo(()=>(areaOn&&window.WorkArea)
   :{x0:0,y0:0,x1:sW,y1:sH},[areaOn,workArea,workAreaMargin,sW,sH]);
 const viewBoundsRef=useRef(viewBounds);
 viewBoundsRef.current=viewBounds;
+// The rectangle manual marking gestures may touch when a work area is active:
+// strictly the work area when locked, or the area plus its visible margin when
+// Mark margin is on. Area stats and "Mark all done" always use `workArea`.
+const markableArea=workAreaMarkMargin?viewBounds:workArea;
 // Chart pixels hidden off the scroller's top-left by the view: add to a
 // scroll position to get chart coordinates, subtract to go back.
 function chartScrollOffset(cSz){const v=viewBoundsRef.current;const c=cSz||scs;return{x:v.x0*c,y:v.y0*c};}
@@ -2091,7 +2101,7 @@ React.useLayoutEffect(()=>{
 // automation, like __flushProjectToIDB. Reassigned every render so it always
 // closes over current state.
 useEffect(()=>{
-  window.__workArea={enter:enterWorkArea,exit:exitWorkArea,get:()=>workArea,view:()=>viewBoundsRef.current,openPicker:()=>setAreaPickerOpen(true)};
+  window.__workArea={enter:enterWorkArea,exit:exitWorkArea,get:()=>workArea,view:()=>viewBoundsRef.current,openPicker:()=>setAreaPickerOpen(true),markMargin:()=>workAreaMarkMargin,setMarkMargin:setWorkAreaMarkMargin};
 });
 const[areaPickerOpen,setAreaPickerOpen]=useState(false);
 const counts=window.useStitchCounts({pat,done,halfStitches,halfDone,sW});
@@ -3612,7 +3622,7 @@ function flipSpecialtyDone(uid){
 function specialtyAvailable(o){
   if(layerVis[o.type]===false||(isColourLocked()&&o.thread.id!==focusColour))return false;
   if(!areaOn)return true;
-  return ProgressUnits.specialty.segments(o).every(a=>[[a[0],a[1]],[a[2],a[3]]].every(pt=>window.WorkArea.contains(workArea,Math.min(sW-1,Math.floor(pt[0])),Math.min(sH-1,Math.floor(pt[1])))));
+  return !!markableArea&&ProgressUnits.specialty.segments(o).every(a=>[[a[0],a[1]],[a[2],a[3]]].every(pt=>pt[0]>=markableArea.x0&&pt[0]<=markableArea.x1&&pt[1]>=markableArea.y0&&pt[1]<=markableArea.y1));
 }
 function toggleSpecialtyDone(uid){
   const o=specialtyStitches.find(x=>x.uid===uid);
@@ -6406,7 +6416,7 @@ function drawStitch(ctx,cSz,viewportRect,isDoneAt){
   }
   ppMark("specialty");
   ctx.strokeStyle="rgba(0,0,0,0.4)";ctx.lineWidth=2;ctx.strokeRect(gut,gut,dW*cSz,dH*cSz);ctx.lineWidth=1;
-  // Work area: fade the margin (context only — it cannot be marked) and
+  // Work area: fade the margin (locked unless Mark margin is on) and
   // outline the area. The outline sits entirely outside the area, on margin
   // cells, so the single-cell repaint of a tap inside it never erases it.
   if(areaOn&&workArea&&startX<endX&&startY<endY){
@@ -7681,6 +7691,7 @@ function handleStitchKeyDown(e){
       if(!onChart)moveGuideBy(0,0);
       return;
     }
+    if(areaOn&&!window.WorkArea.contains(markableArea,g.col,g.row))return;
     // A backstitch line chosen with B: Enter marks or unmarks it (Shift+Enter and the stitch under it are left alone).
     if(!e.shiftKey&&bsSelectRef.current>=0&&bsLines[bsSelectRef.current]){toggleBsLine(bsSelectRef.current);return;}
     const idx=g.row*sW+g.col;
@@ -7701,7 +7712,10 @@ function handleStitchKeyDown(e){
     if(isEnter&&e.shiftKey&&anchor&&anchor.idx!==idx){
       const ax=anchor.idx%sW,ay=(anchor.idx-ax)/sW;
       const set=new Set();
-      for(let y=Math.min(ay,g.row);y<=Math.max(ay,g.row);y++)for(let x=Math.min(ax,g.col);x<=Math.max(ax,g.col);x++)set.add(y*sW+x);
+      for(let y=Math.min(ay,g.row);y<=Math.max(ay,g.row);y++)for(let x=Math.min(ax,g.col);x<=Math.max(ax,g.col);x++){
+        if(areaOn&&!window.WorkArea.contains(markableArea,x,y))continue;
+        set.add(y*sW+x);
+      }
       // The anchor moves only when the rectangle was committed: not when a colour lock filtered every stitch, and not while the
       // "mark all as" question is open (cancelling it must not leave the next Shift+Enter starting from an endpoint never marked).
       if(_commitBulk(set,anchor.intent,'range'))kbAnchorRef.current={idx:idx,intent:anchor.intent};
@@ -7897,7 +7911,7 @@ function handleStitchMouseDown(e){
     return;
   }
   if(gx<0||gx>=sW||gy<0||gy>=sH||!done)return;
-  if(areaOn&&!window.WorkArea.contains(workArea,gx,gy))return;
+  if(areaOn&&!window.WorkArea.contains(markableArea,gx,gy))return;
   let idx=gy*sW+gx;
 
   // A press on a French knot is the knot's (stitchPointerHandlers).
@@ -8948,11 +8962,10 @@ const _dragMarkCellAtPoint=useCallback(function(cx,cy){
   const x=(cx-rect.left+tile.x-G)/scs,y=(cy-rect.top+tile.y-G)/scs;
   const gx=Math.floor(x),gy=Math.floor(y);
   if(gx<0||gx>=sW||gy<0||gy>=sH)return -1;
-  // Margin stitches around a work area are context, not part of it: no tap,
-  // drag or range can mark them.
-  if(areaOn&&!window.WorkArea.contains(workArea,gx,gy))return -1;
+  // Margin stitches around a work area are locked unless Mark margin is enabled.
+  if(areaOn&&!window.WorkArea.contains(markableArea,gx,gy))return -1;
   return {idx:gy*sW+gx,x,y};
-},[pat,sW,sH,scs,areaOn,workArea,layerVis.full]);
+},[pat,sW,sH,scs,areaOn,markableArea,layerVis.full]);
 
 const _pulseCells=useCallback(function(idxList){
   // Briefly add a pulse class on overlay cells. The overlay re-renders from
@@ -8999,6 +9012,7 @@ const _commitBulk=useCallback(function(set,intent,source,asCatchUp){
   const nd=new Uint8Array(cur);
   set.forEach(function(idx){
     if(idx<0||idx>=pat.length)return;
+    if(areaOn&&!window.WorkArea.containsIndex(markableArea,idx,sW))return;
     const cell=pat[idx];
     if(!cell||cell.id==='__skip__'||cell.id==='__empty__')return;
     // C3: colour-lock filter — match the legacy handlers' fullStitchMatchesFocus check.
@@ -9036,7 +9050,7 @@ const _commitBulk=useCallback(function(set,intent,source,asCatchUp){
     offerStepUndo(lastBulkEntryRef.current,n+' stitches '+(want===1?'marked':'unmarked'),'Undo '+n+' stitches',"That stroke can no longer be undone on its own. Use Undo to step back.");
   }
   return true;   // something was marked or unmarked (false: nothing changed, or the "mark all as" question is open)
-},[pat,focusColour,_pulseCells,recordAutoActivity,halfStitchCounts,layerVis.full]);
+},[pat,focusColour,_pulseCells,recordAutoActivity,halfStitchCounts,layerVis.full,areaOn,markableArea,sW]);
 
 const _dragMarkOnToggle=useCallback(function(idx){
   // C3: single-cell tap from useDragMark (touch + mouse). Uses the
@@ -9046,6 +9060,7 @@ const _dragMarkOnToggle=useCallback(function(idx){
   const cur=doneRef.current;
   if(!pat||!cur||layerVis.full===false)return;
   if(idx<0||idx>=pat.length)return;
+  if(areaOn&&!window.WorkArea.containsIndex(markableArea,idx,sW))return;
   const cell=pat[idx];
   if(!cell||cell.id==='__skip__'||cell.id==='__empty__')return;
   // C3: colour-lock filter — match the legacy handlers' fullStitchMatchesFocus check.
@@ -9066,7 +9081,7 @@ const _dragMarkOnToggle=useCallback(function(idx){
     applyDoneCountsDelta([{idx:idx,oldVal:oldVal}],pat,nd,cur);
     setDone(nd);
   });
-},[pat,focusColour,isColourLocked,fullStitchMatchesFocus,pushTrackHistory,applyDoneCountsDelta,renderStitch,recordAutoActivity,halfStitchCounts,layerVis.full]);
+},[pat,focusColour,isColourLocked,fullStitchMatchesFocus,pushTrackHistory,applyDoneCountsDelta,renderStitch,recordAutoActivity,halfStitchCounts,layerVis.full,areaOn,markableArea,sW]);
 
 const _dragMarkOnCommitDrag=useCallback(function(set,intent){
   _commitBulk(set,intent,'drag');
@@ -9123,7 +9138,7 @@ useEffect(()=>{if(unpickPending&&!(dragMarkState&&dragMarkState.mode==='range'))
 dragMarkNotifyShiftUpRef.current=_dragMark.notifyShiftUp||null;
 dragMarkGetStateRef.current=_dragMark.getDragState||null;
 // Same filters as _commitBulk applies when a drag is released.
-dragCommitFilterRef.current=function(idx){return !(isColourLocked()&&!fullStitchMatchesFocus(idx));};
+dragCommitFilterRef.current=function(idx){if(areaOn&&!window.WorkArea.containsIndex(markableArea,idx,sW))return false;return !(isColourLocked()&&!fullStitchMatchesFocus(idx));};
 
 // French knots (knots.js): in Mark mode a press on a knot marks it done (or
 // not done) when it's released there, instead of starting a drag-mark on the
@@ -9139,7 +9154,7 @@ function knotAtPoint(cx,cy){
   const k=window.Knots.hitTest(knots,fx,fy,Math.min(0.45,Math.max(0.3,12/scs)));
   if(!k)return null;
   if(isColourLocked()&&k.id!==focusColour)return null;
-  if(areaOn&&!window.WorkArea.contains(workArea,Math.min(sW-1,k.x>>1),Math.min(sH-1,k.y>>1)))return null;
+  if(areaOn&&!window.WorkArea.contains(markableArea,Math.min(sW-1,k.x>>1),Math.min(sH-1,k.y>>1)))return null;
   return k;
 }
 // Half stitches claim a pointer press exclusively, just like quarters and knots.
@@ -9147,7 +9162,7 @@ function halfAtPoint(cx,cy){
   if(!_dragMarkActive||!stitchRef.current||layerVis.half===false)return null;
   const gc=gridCoord(stitchRef,{clientX:cx,clientY:cy},scs,G,false,chartTileRef.current);
   if(!gc||gc.gx<0||gc.gx>=sW||gc.gy<0||gc.gy>=sH)return null;
-  if(areaOn&&!window.WorkArea.contains(workArea,gc.gx,gc.gy))return null;
+  if(areaOn&&!window.WorkArea.contains(typeof markableArea!=="undefined"?markableArea:workArea,gc.gx,gc.gy))return null;
   const idx=gc.gy*sW+gc.gx,hs=halfStitches.get(idx),cell=pat[idx];
   if(!hs||(!hs.fwd&&!hs.bck))return null;
   const full=cell&&cell.id!=="__skip__"&&cell.id!=="__empty__";
@@ -9211,7 +9226,7 @@ function quarterAtPoint(cx,cy){
   const fx=(cx-rect.left+ct.x-G)/scs,fy=(cy-rect.top+ct.y-G)/scs;
   const gx=Math.floor(fx),gy=Math.floor(fy);
   if(gx<0||gx>=sW||gy<0||gy>=sH)return null;
-  if(areaOn&&!window.WorkArea.contains(workArea,gx,gy))return null;
+  if(areaOn&&!window.WorkArea.contains(markableArea,gx,gy))return null;
   return quarterAt(gy*sW+gx,fx-gx,fy-gy);
 }
 function toggleQuarterDone(q){
@@ -9251,12 +9266,13 @@ function bsHitAt(cx,cy,pointerType){
   const hit=window.Backstitch.nearest(grid,fx,fy,tol,bsAcceptLine);
   if(!hit)return null;
   const gx=Math.floor(fx),gy=Math.floor(fy);
-  if(areaOn&&!window.WorkArea.contains(workArea,Math.max(0,Math.min(sW-1,gx)),Math.max(0,Math.min(sH-1,gy))))return null;
+  const cxCell=Math.max(0,Math.min(sW-1,gx)),cyCell=Math.max(0,Math.min(sH-1,gy));
+  if(areaOn&&!window.WorkArea.contains(markableArea,cxCell,cyCell))return null;
   if(gx>=0&&gx<sW&&gy>=0&&gy<sH){
     const m=pat[gy*sW+gx];
     if(m&&m.id!=="__skip__"&&m.id!=="__empty__"&&!(hit.d<Math.hypot(fx-gx-0.5,fy-gy-0.5)))return null;
   }
-  return hit;
+  return Object.assign({gx:cxCell,gy:cyCell},hit);
 }
 // Mark or unmark lines by key. `defer` leaves the React state for the end of a stroke (the Set the painter reads is
 // updated at once), so a drag does not re-render per line.
@@ -9335,6 +9351,7 @@ function selectBsAtGuide(){
   if(stitchMode!=="track"||!bsGridRef.current||!window.Backstitch||layerVis.backstitch===false)return;
   if(!kbGuideRef.current||guideRef.current.row<0||guideRef.current.col<0){kbGuideRef.current=true;moveGuideBy(0,0);return;}
   const g=guideRef.current;
+  if(areaOn&&!window.WorkArea.contains(markableArea,g.col,g.row)){setBsSelect(-1);return;}
   const list=window.Backstitch.inCell(bsGridRef.current,g.col,g.row).filter(i=>bsAcceptLine(i,bsLines[i]));
   if(!list.length){setBsSelect(-1);return;}
   const at=list.indexOf(bsSelectRef.current);
@@ -9386,7 +9403,7 @@ function unpickArea(cells){
   cells.forEach(i=>{const x=i%sW,y=(i-x)/sW;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;});
   const set=new Set();
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    if(areaOn&&!window.WorkArea.contains(workArea,x,y))continue;
+    if(areaOn&&!window.WorkArea.contains(markableArea,x,y))continue;
     set.add(y*sW+x);
   }
   const p=window.Unpick.plan({sW,sH,pat,done:doneRef.current,halfStitches,halfDone:halfDoneRef.current,partialStitches,partialDone:partialDoneRef.current,knots,knotsDone:knotsDoneRef.current,bsLines,bsDone:Array.from(bsDoneSetRef.current),specialtyStitches,specialtyDone:specialtyDoneRef.current,set,lockId:isColourLocked()?focusColour:null});
@@ -9454,7 +9471,7 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
     const b=plain&&!k?bsHitAt(e.clientX,e.clientY,e.pointerType):null;
     if(b){
       const key=bsKeysRef.current[b.i];
-      bsPressRef.current={id:e.pointerId,x:e.clientX,y:e.clientY,type:e.pointerType,first:b.i,on:!bsDoneSetRef.current.has(key),dragging:false,seen:new Set([b.i]),keys:[],colour:bsLines[b.i]&&bsLines[b.i].colorId};
+      bsPressRef.current={id:e.pointerId,x:e.clientX,y:e.clientY,gx:b.gx,gy:b.gy,type:e.pointerType,first:b.i,on:!bsDoneSetRef.current.has(key),dragging:false,seen:new Set([b.i]),keys:[],colour:bsLines[b.i]&&bsLines[b.i].colorId};
       try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){}
       if(e.pointerType==="touch"||e.pointerType==="pen")showBsLoupe(e.clientX,e.clientY,bsLines[b.i]&&bsLines[b.i].color);
       if(_dragMarkHandlers.onExtraTouchDown)_dragMarkHandlers.onExtraTouchDown(e);
@@ -9480,9 +9497,11 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
       if(!bp.dragging){
         if(Math.hypot(e.clientX-bp.x,e.clientY-bp.y)<7)return;
         bp.dragging=true;bsDragActiveRef.current=true;
-        // The stroke starts with the line that was pressed.
-        const k0=bsKeysRef.current[bp.first];
-        if(bsDoneSetRef.current.has(k0)!==bp.on){bp.keys.push(k0);setBsKeysDone([k0],bp.on,true);}
+        // The stroke starts with the line that was pressed (if still inside markable bounds).
+        if(!areaOn||window.WorkArea.contains(markableArea,bp.gx,bp.gy)){
+          const k0=bsKeysRef.current[bp.first];
+          if(bsDoneSetRef.current.has(k0)!==bp.on){bp.keys.push(k0);setBsKeysDone([k0],bp.on,true);}
+        }
       }
       const h=bsHitAt(e.clientX,e.clientY,bp.type);
       if(h&&!bp.seen.has(h.i)){
@@ -9503,7 +9522,7 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
       if(_dragMarkHandlers.onExtraTouchEnd)_dragMarkHandlers.onExtraTouchEnd(e);
       if(bp.dragging){
         if(bp.keys.length){commitBsDone();pushBsHistory(bp.keys,bp.on,bp.colour);}
-      }else toggleBsLine(bp.first);
+      }else if(!areaOn||window.WorkArea.contains(markableArea,bp.gx,bp.gy))toggleBsLine(bp.first);
       return;
     }
     const p=knotPressRef.current;
@@ -9514,7 +9533,13 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
       knotPressRef.current=null;
       if(_dragMarkHandlers.onExtraTouchEnd)_dragMarkHandlers.onExtraTouchEnd(e);
       if(p.stopPan||cancelled)return;
-      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<12){if(p.bead){setSelectedBead(p.bead.uid);setBeadPanelOpen(true);}else if(p.specialty)toggleSpecialtyDone(p.specialty);else if(p.half)toggleHalfAtPoint(p.half,e);else if(p.q)toggleQuarterDone(p.q);else toggleKnotDone(p.k);}
+      if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<12){
+        if(p.bead){setSelectedBead(p.bead.uid);setBeadPanelOpen(true);}
+        else if(p.specialty)toggleSpecialtyDone(p.specialty);
+        else if(p.half){if(!areaOn||window.WorkArea.contains(markableArea,p.half.gx,p.half.gy))toggleHalfAtPoint(p.half,e);}
+        else if(p.q){if(!areaOn||window.WorkArea.containsIndex(markableArea,p.q.idx,sW))toggleQuarterDone(p.q);}
+        else if(!areaOn||window.WorkArea.contains(markableArea,Math.min(sW-1,p.k.x>>1),Math.min(sH-1,p.k.y>>1)))toggleKnotDone(p.k);
+      }
       return;
     }
     if(_dragMarkHandlers.onPointerUp)_dragMarkHandlers.onPointerUp(e);
@@ -9529,6 +9554,29 @@ const dragMarkHandlers=Object.assign({},_dragMarkHandlers,{
     if(_dragMarkHandlers.onPointerCancel)_dragMarkHandlers.onPointerCancel(e);
   }
 });
+// Changing the work area or locking/shrinking its margin cancels any pending
+// pointer press (preserving undo history for an active backstitch stroke),
+// range anchor, half-stitch disambiguation popup, or keyboard selection.
+function cancelPendingAreaPresses(){
+  const bp=bsPressRef.current;
+  if(bp){
+    bsPressRef.current=null;bsDragActiveRef.current=false;hideBsLoupe();
+    try{if(stitchRef.current&&bp.id!=null)stitchRef.current.releasePointerCapture(bp.id);}catch(_){}
+    if(bp.dragging&&bp.keys.length){commitBsDone();pushBsHistory(bp.keys,bp.on,bp.colour);}
+  }
+  const kp=knotPressRef.current;
+  if(kp){
+    knotPressRef.current=null;
+    try{if(stitchRef.current&&kp.id!=null)stitchRef.current.releasePointerCapture(kp.id);}catch(_){}
+  }
+  setHalfDisambig(null);
+  dragMarkReset();kbAnchorRef.current=null;setBsSelect(-1);
+}
+const areaPressResetRef=useRef(false);
+useEffect(()=>{
+  if(!areaPressResetRef.current){areaPressResetRef.current=true;return;}
+  cancelPendingAreaPresses();
+},[areaOn,workAreaMarkMargin,workAreaMargin,workArea]);
 
 
 // C3: useDragMark now owns both touch AND mouse pointer events. The
@@ -10176,6 +10224,7 @@ return(
             <span className="work-area-seg__label">Margin</span>
             {[0,3,10].map(m=><button key={m} type="button" aria-pressed={workAreaMargin===m} onClick={()=>setWorkAreaMargin(m)}>{m}</button>)}
           </span>
+          {workAreaMargin>0&&<button type="button" className="work-area-bar__margin-toggle" aria-pressed={workAreaMarkMargin} onClick={()=>setWorkAreaMarkMargin(!workAreaMarkMargin)} title={workAreaMarkMargin?"Margin stitches can be marked (counts towards overall progress only). Click to lock the margin.":"Margin stitches are locked. Click to allow marking stitches in the margin."}>{workAreaMarkMargin?Icons.unlock():Icons.lock()}<span>Mark margin</span></button>}
           <button type="button" className="work-area-bar__icon-btn" disabled={!hasPrev} onClick={()=>stepWorkArea(-1)} aria-label="Previous unfinished area" title="Previous unfinished area">{Icons.chevronLeft()}</button>
           <button type="button" className="work-area-bar__icon-btn" disabled={!hasNext} onClick={()=>stepWorkArea(1)} aria-label="Next unfinished area" title="Next unfinished area">{Icons.chevronRight()}</button>
           <button type="button" className="g-btn" onClick={()=>setAreaPickerOpen(true)}>Change</button>

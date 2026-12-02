@@ -21,7 +21,7 @@ remain, and a clean profile uses defaults. The legacy localStorage map cannot
 bypass the preference allowlist. Migration markers are generated locally rather
 than copied from the source.
 
-## Portable allowlist (102 keys)
+## Portable allowlist (103 keys)
 
 Branding (including a bounded PNG/JPEG data URL), export and generation defaults,
 tracking behaviour, global preview/display choices, accessibility, notifications,
@@ -136,6 +136,7 @@ values fall back to defaults; no coercion of strings into numbers or booleans.
 - `cs_pref_trackerTimingMode`
 - `cs_pref_trackerTintColour`
 - `cs_pref_trackerTintOpacity`
+- `cs_pref_trackerWorkAreaMarkMargin`
 - `cs_pref_units`
 
 ## Exclusions
