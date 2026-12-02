@@ -144,7 +144,7 @@ var PRECACHE_URLS = [
 ];
 
 // BEGIN GENERATED BUILD MANIFEST
-var BUILD_ID = "c2bd19a7bcca05b6454320f62718ca92d9bb576afbcb3dca42dbc5cffb148fd7";
+var BUILD_ID = "2d97825232e22b662cad864d99b084515a0cb8ba37254332c5c2b936ea0427a7";
 var REQUIRED_URLS = [
   "./home.html",
   "./index.html",
@@ -328,7 +328,7 @@ var BUILD_ASSETS = {
     "sha256": "fcfc1f75d1ef313087178a129c527e77daef3cc38bb96a1125db2b60da5e2c5b"
   },
   "./version.js": {
-    "sha256": "6d6976b41c3f554199b47346700440e3cc7216f608c2caf1807bb02638794221"
+    "sha256": "74ecf5e6f2c484f774638bd1b272ca024c647008f15d7618cd7bfc66bee7f3f7"
   },
   "./changelog.js": {
     "sha256": "19bcefd804d6ae7939ce9c788662118d5c051c5badcfe1095d745caaae45f87d"
