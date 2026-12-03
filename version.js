@@ -5,7 +5,7 @@
 // The hand-written Version history (APP_CHANGELOG) lives in changelog.js,
 // which is loaded only when someone opens it.
 // ════════════════════════════════════════════════════════════════════
-window.APP_VERSION = '1.0.265';
+window.APP_VERSION = '1.0.266';
 
 (function () {
   try {
