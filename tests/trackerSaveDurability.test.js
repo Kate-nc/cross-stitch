@@ -48,7 +48,7 @@ describe('snapshotNow', () => {
 
   test('applies the same filters as the drag commit and does not change drag state', () => {
     expect(fn).toContain('dragCommitFilterRef.current');
-    expect(src).toMatch(/dragCommitFilterRef\.current=function\(idx\)\{return !\(isColourLocked\(\)&&!fullStitchMatchesFocus\(idx\)\);\};/);
+    expect(src).toMatch(/dragCommitFilterRef\.current=function\(idx\)\{if\(areaOn&&!window\.WorkArea\.containsIndex\(markableArea,idx,sW\)\)return false;return !\(isColourLocked\(\)&&!fullStitchMatchesFocus\(idx\)\);\};/);
     expect(fn).not.toMatch(/\.reset\(|dragMarkReset/);
   });
 });

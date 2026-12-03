@@ -166,7 +166,7 @@ test.each(['multi','idle'])('half release checks %s before ending the contact',m
   const body=src.slice(start+'  onPointerUp:e=>{'.length,src.indexOf('\n  },\n  onPointerCancel:',start));
   let currentMode=mode;
   const toggleHalfAtPoint=jest.fn(),end=jest.fn(()=>{currentMode='idle';});
-  const ctx={bsPressRef:{current:null},knotPressRef:{current:{half:{idx:25},id:1,x:0,y:0}},
+  const ctx={areaOn:false,bsPressRef:{current:null},knotPressRef:{current:{half:{idx:25,gx:5,gy:2},id:1,x:0,y:0}},
     _dragMarkHandlers:{onExtraTouchEnd:end},dragMarkGetStateRef:{current:()=>({mode:currentMode})},toggleHalfAtPoint};
   const e={pointerId:1,pointerType:'touch',clientX:0,clientY:0};
   new Function('ctx','e','with(ctx){'+body+'}')(ctx,e);
